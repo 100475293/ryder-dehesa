@@ -40,7 +40,7 @@ export function duelStatus(duel) {
 
 export function statusText({ up, played, left, over }) {
   const n = Math.abs(up);
-  if (!played) return 'Por jugar';
+  if (!played) return 'vs';
   if (over) return n === 0 ? 'Empate' : left ? `${n} y ${left}` : `${n} arriba`;
   return n === 0 ? 'Iguales' : `${n} arriba`;
 }
