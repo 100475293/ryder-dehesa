@@ -1,5 +1,5 @@
 // La app se abre aunque no haya cobertura. Con conexión, siempre la última versión.
-const CACHE = 'ryder-1';
+const CACHE = 'ryder-2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'api.js', 'golf.js', 'config.js', 'manifest.webmanifest',
   'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'fonts/barlow-condensed-800.woff2', 'icons/icon-180.png', 'icons/icon-192.png'];
 

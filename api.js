@@ -21,29 +21,31 @@ async function remote(fn, args = {}) {
 
 // Modo prueba: mismas funciones, guardadas en este móvil.
 async function local(fn, a = {}) {
-  const db = read('ryder-demo', { pin: null, matches: [] });
-  const save = () => write('ryder-demo', db);
-  const ok = () => db.pin !== null && a.p_pin === db.pin;
-  switch (fn) {
-    case 'ryder_state': return { has_pin: db.pin !== null, matches: db.matches };
-    case 'ryder_set_pin': if (db.pin !== null) return { ok: false }; db.pin = a.p_pin; save(); return { ok: true };
-    case 'ryder_check_pin': return { ok: ok() };
-    case 'ryder_save_hole': {
-      const d = db.matches.flatMap(m => m.duels).find(x => x.id === a.p_duel);
-      if (!d) return { ok: false, error: 'gone' };
-      d.scores[a.p_hole] = [a.p_red, a.p_blue]; save(); return { ok: true };
-    }
-    case 'ryder_save_match': {
-      if (!ok()) return { ok: false, error: 'pin' };
-      const m = a.p_match, old = db.matches.find(x => x.id === m.id);
-      const duels = m.duels.map((d, i) => ({ ...d, id: old?.duels[i]?.id ?? 'd' + Date.now() + i, scores: old?.duels[i]?.scores ?? {} }));
-      if (old) Object.assign(old, { points: m.points, duels });
-      else db.matches.push({ id: 'm' + Date.now(), pos: db.matches.length + 1, points: m.points, duels });
-      save(); return { ok: true };
-    }
-    case 'ryder_delete_match': if (!ok()) return { ok: false, error: 'pin' }; db.matches = db.matches.filter(m => m.id !== a.p_id); save(); return { ok: true };
-    case 'ryder_clear_scores': if (!ok()) return { ok: false, error: 'pin' }; db.matches.forEach(m => m.duels.forEach(d => { d.scores = {}; })); save(); return { ok: true };
+  const all = read('ryder-demo2', {});
+  const save = () => write('ryder-demo2', all);
+  if (fn === 'ryder_create') {
+    const code = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+    all[code] = { code, name: a.p_name.trim(), pin: a.p_pin, matches: [] }; save();
+    return { ok: true, code };
   }
+  if (fn === 'ryder_save_hole') {
+    const d = Object.values(all).flatMap(r => r.matches).flatMap(m => m.duels).find(x => x.id === a.p_duel);
+    if (!d) return { ok: false, error: 'gone' };
+    d.scores[a.p_hole] = [a.p_red, a.p_blue]; save(); return { ok: true };
+  }
+  const db = all[a.p_code];
+  if (fn === 'ryder_state') return db ? { code: db.code, name: db.name, matches: db.matches } : null;
+  if (!db || a.p_pin !== db.pin) return { ok: false, error: 'pin' };
+  if (fn === 'ryder_save_match') {
+    const m = a.p_match, old = db.matches.find(x => x.id === m.id);
+    const duels = m.duels.map((d, i) => ({ ...d, id: old?.duels[i]?.id ?? 'd' + Date.now() + i, scores: old?.duels[i]?.scores ?? {} }));
+    if (old) Object.assign(old, { points: m.points, duels });
+    else db.matches.push({ id: 'm' + Date.now(), points: m.points, duels });
+  }
+  if (fn === 'ryder_delete_match') db.matches = db.matches.filter(m => m.id !== a.p_id);
+  if (fn === 'ryder_clear_scores') db.matches.forEach(m => m.duels.forEach(d => { d.scores = {}; }));
+  save();
+  return { ok: true };
 }
 export const call = DEMO ? local : remote;
 
@@ -69,10 +71,10 @@ export function flush() {
   })().finally(() => { sending = null; }));
 }
 
-export const cached = () => overlay(read('ryder-state', null));
-export async function load() {
-  const s = await call('ryder_state');
-  write('ryder-state', s);
+export const cached = code => overlay(read('ryder-state-' + code, null));
+export async function load(code) {
+  const s = await call('ryder_state', { p_code: code });
+  if (s) write('ryder-state-' + code, s);
   return overlay(s);
 }
 
@@ -87,4 +89,10 @@ export function overlay(s) {
     if (d) d.scores[h] = v;
   }
   return s;
+}
+
+// Las Ryders abiertas en este móvil, la última primero.
+export const recent = () => read('ryder-recent', []);
+export function remember({ code, name }) {
+  write('ryder-recent', [{ code, name }, ...recent().filter(r => r.code !== code)].slice(0, 5));
 }

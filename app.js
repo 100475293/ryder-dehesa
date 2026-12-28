@@ -1,16 +1,27 @@
 import { PAR, HCP, suggestGiven, strokesOn, duelStatus, statusText, nextHole, totals, fmtPoints } from './golf.js';
-import { DEMO, call, load, cached, overlay, flush, queueHole, pending } from './api.js';
+import { DEMO, call, load, cached, overlay, flush, queueHole, pending, recent, remember } from './api.js';
 
 const app = document.getElementById('app');
 const EVERY = 4000;
-let state = cached();
-let view = { name: 'board' };
-let offline = false;
-let pin = null;
-try { pin = sessionStorage.getItem('ryder-pin'); } catch {}
+const params = new URLSearchParams(location.search);
+const clean = c => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+const code = clean(params.get('r'));
+const link = c => `${location.origin}${location.pathname}?r=${c}`;
+// Si se abre sin código, vuelve a la última Ryder de este móvil.
+const lastCode = recent()[0]?.code;
+if (!code && !params.has('inicio') && lastCode) location.replace(link(lastCode));
+
+const session = {
+  get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} },
+};
+let state = code ? cached(code) : null;
+let view = { name: code ? 'board' : 'start' };
+let offline = false, missing = false;
+let pin = session.get('ryder-pin-' + code);
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const long = s => s.length > 9 ? 'long' : '';
+const long = s => s.length > 20 ? 'long xlong' : s.length > 9 ? 'long' : '';
 const plural = n => `${n} ${n === 1 ? 'golpe' : 'golpes'}`;
 const icon = d => `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const LEFT = icon('M15 5l-7 7 7 7'), RIGHT = icon('M9 5l7 7-7 7'), UP = icon('M5 15l7-7 7 7'), DOWN = icon('M5 9l7 7 7-7');
@@ -34,8 +45,27 @@ function notice() {
   return offline ? '<div class="warn">Sin cobertura. El marcador puede no estar al día</div>' : '';
 }
 
+function start() {
+  const list = recent();
+  return `${DEMO ? notice() : ''}<div class="head" style="padding-top:28px"><h1>Ryder La Dehesa</h1><p>¿Te han pasado un código? Escríbelo aquí.</p></div>
+    <form data-form="join"><div style="padding:0 12px"><input class="pin" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="5" aria-label="Código de la Ryder" placeholder="ABCDE"></div>
+    <p class="err" role="alert">${esc(view.error ?? '')}</p><button class="main">Entrar</button></form>
+    ${list.length ? `<div class="list" style="padding-top:28px">${list.map(r => `<a class="row" href="${esc(link(r.code))}"><span>${esc(r.name)}<small>Código ${esc(r.code)}</small></span>${RIGHT}</a>`).join('')}</div>` : ''}
+    <div class="foot"><button class="link" data-act="create">Crear una Ryder nueva</button></div>`;
+}
+
+function create() {
+  return `<div class="bar"><button class="back" data-act="home">${LEFT}Volver</button></div>
+    <div class="head"><h1>Nueva Ryder</h1></div>
+    <form data-form="create" novalidate><div style="padding:0 12px"><label class="lab" for="n">Nombre</label><input id="n" class="box" name="name" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Ryder de Navidad">
+    <label class="lab" for="p">PIN de administrador, seis cifras</label><input id="p" class="pin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6">
+    <p style="padding-top:10px">Con el PIN solo tú creas y cambias los partidos. Apúntalo, porque no se puede recuperar.</p></div>
+    <p class="err" role="alert"></p><button class="main">Crear Ryder</button></form>`;
+}
+
 function board() {
-  if (!state) return `<p class="name">Ryder La Dehesa</p><p class="empty">${offline ? 'No hay conexión. Se volverá a intentar solo.' : 'Cargando el marcador…'}</p>`;
+  if (missing) return `<p class="empty">No existe ninguna Ryder con el código ${esc(code)}.</p><a class="main" href="?inicio">Escribir otro código</a>`;
+  if (!state) return `<p class="empty">${offline ? 'No hay conexión. Se volverá a intentar solo.' : 'Cargando el marcador…'}</p>`;
   const t = totals(state.matches);
   const list = state.matches.map(m => {
     const st = m.duels.map(duelStatus);
@@ -48,11 +78,11 @@ function board() {
         <span class="${w === 'blue' ? 'blue' : ''} ${long(d.blue)}">${esc(d.blue)}</span></span>`; }).join('')}
     </button>`;
   }).join('');
-  return `${notice()}<h1 class="name">Ryder La Dehesa</h1>
+  return `${notice()}<h1 class="name">${esc(state.name)}</h1>
     <div class="score"><div class="red">Rojos<b>${fmtPoints(t.red)}</b></div><div class="blue">Azules<b>${fmtPoints(t.blue)}</b></div></div>
     ${t.playing ? `<div class="now">Si acabara ahora: ${fmtPoints(t.nowRed)} a ${fmtPoints(t.nowBlue)}</div>` : ''}
     ${state.matches.length ? `<div class="list">${list}</div>` : '<p class="empty">Todavía no hay partidos. Los crea el administrador.</p>'}
-    <div class="foot"><button class="link" data-act="admin">Administrador</button></div>`;
+    <div class="foot"><button class="link" data-act="admin">Administrador</button><a class="link" href="?inicio">Cambiar de Ryder</a></div>`;
 }
 
 function setHole(m, hole) {
@@ -86,20 +116,20 @@ function hole() {
 }
 
 function pinScreen() {
-  const first = state && !state.has_pin;
   return `<div class="bar"><button class="back" data-act="home">${LEFT}Marcador</button></div>
-    <div class="head"><h1>${first ? 'Crea tu PIN' : 'Tu PIN'}</h1><p>${first ? 'Seis cifras. Con él solo tú podrás crear y cambiar partidos. Apúntalo, porque la app no lo puede recuperar.' : 'Es solo para quien organiza. Para apuntar golpes no hace falta.'}</p></div>
-    <form data-form="pin"><div style="padding:0 12px"><input class="pin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" required aria-label="PIN de seis cifras"></div>
+    <div class="head"><h1>Tu PIN</h1><p>Es solo para quien organiza. Para apuntar golpes no hace falta.</p></div>
+    <form data-form="pin" novalidate><div style="padding:0 12px"><input class="pin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="PIN de seis cifras"></div>
     <p class="err" role="alert">${esc(view.error ?? '')}</p>
-    <button class="main">${first ? 'Crear PIN' : 'Entrar'}</button></form>`;
+    <button class="main">Entrar</button></form>`;
 }
 
 function admin() {
   return `${notice()}<div class="bar"><button class="back" data-act="home">${LEFT}Marcador</button></div>
-    <div class="head"><h1>Partidos</h1><p>Toca un partido para cambiarlo.</p></div>
+    <div class="head"><h1>${esc(state.name)}</h1></div>
+    <section class="share"><p>Código para entrar</p><b>${esc(state.code)}</b><button class="main" data-act="whatsapp">Enviar por WhatsApp</button><button class="link" data-act="copy">Copiar el enlace</button></section>
+    <div class="head" style="padding-top:22px"><h2>Partidos</h2>${state.matches.length ? '<p>Toca un partido para cambiarlo.</p>' : ''}</div>
     <div class="list" style="padding-top:0">${state.matches.map(m => `<button class="row" data-act="edit" data-id="${esc(m.id)}"><span>${matchName(m)}${m.duels.map(d => `<small>${esc(d.red)} contra ${esc(d.blue)}</small>`).join('')}</span>${RIGHT}</button>`).join('')}
     <button class="row ghost" data-act="edit" style="justify-content:center">Añadir partido</button></div>
-    <button class="main" data-act="share">Compartir el enlace</button>
     ${state.matches.some(m => m.duels.some(d => Object.keys(d.scores).length)) ? '<div class="foot"><button class="link danger" data-act="clear">Borrar todos los resultados</button></div>' : ''}`;
 }
 
@@ -119,9 +149,9 @@ function giveText(d) {
 function form() {
   const m = view.id && matchById(view.id);
   const pair = (d, i, k) => `<div class="pair ${k}">
-    <input name="${k}${i}" data-duel="${i}" data-field="${k}" value="${esc(d[k])}" maxlength="24" autocomplete="off" autocapitalize="words" aria-label="Jugador ${k === 'red' ? 'rojo' : 'azul'}, duelo ${i + 1}" placeholder="Nombre">
+    <input name="${k}${i}" data-duel="${i}" data-field="${k}" value="${esc(d[k])}" maxlength="40" autocomplete="off" autocapitalize="words" aria-label="Jugador ${k === 'red' ? 'rojo' : 'azul'}, duelo ${i + 1}" placeholder="Nombre y apellido">
     <input class="num" name="${k}_hcp${i}" data-duel="${i}" data-field="${k}_hcp" value="${esc(String(d[k + '_hcp']).replace('.', ','))}" inputmode="decimal" autocomplete="off" aria-label="Hándicap del ${k === 'red' ? 'rojo' : 'azul'}, duelo ${i + 1}" placeholder="0"></div>`;
-  return `<div class="bar"><button class="back" data-act="toAdmin">${LEFT}Partidos</button></div>
+  return `<div class="bar"><button class="back" data-act="toAdmin">${LEFT}Volver</button></div>
     <div class="head"><h1>${m ? matchName(m) : 'Partido nuevo'}</h1><p>Los golpes salen solos: la mitad de la diferencia, hacia arriba. Con las flechas los cambias.</p></div>
     <form data-form="match" novalidate><div class="cols"><span>Jugador</span><span>Hándicap</span></div>
     <div class="cards">${view.duels.map((d, i) => `<section class="card">${pair(d, i, 'red')}${pair(d, i, 'blue')}
@@ -132,7 +162,7 @@ function form() {
     ${m ? '<div class="foot"><button class="link danger" data-act="remove">Eliminar partido</button></div>' : ''}`;
 }
 
-const SCREENS = { board, hole, pin: pinScreen, admin, form };
+const SCREENS = { start, create, board, hole, pin: pinScreen, admin, form };
 let last = '';
 function render(top) {
   const html = SCREENS[view.name]();
@@ -148,12 +178,13 @@ function render(top) {
 
 function go(set) {
   if (typeof set === 'function') set(); else view = set;
-  if (view.name !== 'board' && !history.state?.in) history.pushState({ in: true }, '');
+  const root = code ? 'board' : 'start';
+  if (view.name !== root && !history.state?.in) history.pushState({ in: true }, '');
   render(true);
 }
-const home = () => history.state?.in ? history.back() : go({ name: 'board' });
-addEventListener('popstate', () => { view = { name: 'board' }; render(true); });
-const toPin = error => { pin = null; try { sessionStorage.removeItem('ryder-pin'); } catch {} view = { name: 'pin', error }; };
+const home = () => history.state?.in ? history.back() : go({ name: code ? 'board' : 'start' });
+addEventListener('popstate', () => { view = { name: code ? 'board' : 'start' }; render(true); });
+const toPin = error => { pin = null; session.set('ryder-pin-' + code, null); view = { name: 'pin', error }; };
 
 /* ---------- Acciones ---------- */
 
@@ -179,7 +210,8 @@ const ACT = {
     else go(() => setHole(now, fixing ? nextHole(now) : h % 18 + 1));
     sync();
   },
-  admin: () => go({ name: pin && state?.has_pin ? 'admin' : 'pin' }),
+  admin: () => go({ name: pin ? 'admin' : 'pin' }),
+  create: () => go({ name: 'create' }),
   toAdmin: () => go({ name: 'admin' }),
   edit: b => go(() => openForm(b.id ? matchById(b.id) : null)),
   give(b) { const d = view.duels[+b.duel]; d.auto = false; d.given = Math.max(-54, Math.min(54, d.given + +b.by)); render(); },
@@ -192,18 +224,18 @@ const ACT = {
     if (!confirm('¿Borrar los resultados de todos los partidos? Los partidos se quedan. No se puede deshacer.')) return;
     await change('ryder_clear_scores', {}, 'Resultados borrados');
   },
-  async share() {
-    const url = location.origin + location.pathname;
-    try {
-      if (navigator.share) await navigator.share({ title: 'Ryder La Dehesa', text: 'Marcador de la Ryder. Toca tu partido para apuntar:', url });
-      else { await navigator.clipboard.writeText(url); toast('Enlace copiado'); }
-    } catch (e) { if (e.name !== 'AbortError') prompt('Copia el enlace:', url); }
+  whatsapp() {
+    const text = `${state.name}: marcador en directo.\n${link(code)}\n\nÁbrelo, toca tu partido y apunta los golpes. Si te pide un código, es ${code}.`;
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  },
+  async copy() {
+    try { await navigator.clipboard.writeText(link(code)); toast('Enlace copiado'); } catch { prompt('Copia el enlace:', link(code)); }
   },
 };
 
 async function change(fn, args, done) {
   try {
-    const r = await call(fn, { p_pin: pin, ...args });
+    const r = await call(fn, { p_code: code, p_pin: pin, ...args });
     if (r.ok) { await sync(true); toast(done); go({ name: 'admin' }); return ''; }
     if (r.error === 'pin') { toPin('Vuelve a escribir el PIN.'); render(true); return ''; }
     toast('No se ha podido guardar'); return 'Ese partido ya no existe. Vuelve a la lista.';
@@ -229,16 +261,31 @@ app.addEventListener('input', e => {
 
 app.addEventListener('submit', async e => {
   e.preventDefault();
-  if (e.target.dataset.form === 'pin') {
-    const p = e.target.pin.value;
-    if (!/^\d{6}$/.test(p)) { view.error = 'Tienen que ser seis cifras.'; return render(); }
+  const kind = e.target.dataset.form, f = e.target;
+  // El aviso se escribe sin repintar, para no borrar lo que ya se ha escrito.
+  const fail = t => { f.querySelector('.err').textContent = t; };
+  if (kind === 'join') {
+    const c = clean(f.code.value);
+    return c.length === 5 ? void (location.href = link(c)) : fail('El código tiene cinco letras o números.');
+  }
+  if (kind === 'create' || kind === 'pin') {
+    const p = f.pin.value, btn = f.querySelector('.main');
+    if (kind === 'create' && !f.name.value.trim()) return fail('Ponle un nombre a la Ryder.');
+    if (!/^\d{6}$/.test(p)) return fail('El PIN tiene que tener seis cifras.');
+    btn.disabled = true;
     try {
-      const first = state && !state.has_pin;
-      const r = await call(first ? 'ryder_set_pin' : 'ryder_check_pin', { p_pin: p });
-      if (!r.ok) { view.error = first ? 'Ya hay un PIN creado. Escríbelo.' : 'Ese PIN no es. Tras diez fallos hay que esperar un minuto.'; await sync(true); return render(); }
-      pin = p; try { sessionStorage.setItem('ryder-pin', p); } catch {}
-      await sync(true); go({ name: 'admin' });
-    } catch { view.error = 'No hay conexión. Inténtalo otra vez.'; render(); }
+      if (kind === 'create') {
+        const r = await call('ryder_create', { p_name: f.name.value, p_pin: p });
+        if (!r.ok) return fail('No se ha podido crear.');
+        session.set('ryder-pin-' + r.code, p); session.set('ryder-new', r.code);
+        location.href = link(r.code);
+      } else {
+        const r = await call('ryder_check_pin', { p_code: code, p_pin: p });
+        if (!r.ok) return fail('Ese PIN no es. Tras diez fallos hay que esperar un minuto.');
+        pin = p; session.set('ryder-pin-' + code, p);
+        go({ name: 'admin' });
+      }
+    } catch { fail('No hay conexión. Inténtalo otra vez.'); } finally { btn.disabled = false; }
     return;
   }
   // Partido
@@ -266,12 +313,19 @@ let running = null;
 async function sync(fresh) {
   if (running) { await running; if (!fresh) return; }
   running = (async () => {
-    try { await flush(); state = await load(); offline = false; }
+    try {
+      await flush();
+      if (code) {
+        const s = await load(code);
+        missing = !s; state = s ?? state; offline = false;
+        if (s) { remember(s); document.title = s.name; }
+      }
+    }
     catch { offline = true; state = overlay(state); }
   })();
   await running; running = null;
   // Mientras se escribe en un formulario no se toca la pantalla.
-  if (!['form', 'pin'].includes(view.name)) render();
+  if (!['form', 'pin', 'start', 'create'].includes(view.name)) render();
 }
 setInterval(() => { if (!document.hidden) sync(); }, EVERY);
 addEventListener('online', () => sync());
@@ -279,5 +333,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 
 history.replaceState(null, '');
 render();
-sync();
+sync(true).then(() => {
+  if (code && session.get('ryder-new') === code && state) { session.set('ryder-new', null); go({ name: 'admin' }); }
+});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

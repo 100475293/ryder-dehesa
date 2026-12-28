@@ -4,7 +4,8 @@ Marcador en directo para una Ryder entre amigos en La Dehesa (Villanueva de la C
 
 - **Marcador:** puntos de rojos y azules, y cómo va cada partido.
 - **Apuntar:** cada jugador toca su partido y pone los golpes. La app aplica el hándicap y calcula el resultado.
-- **Administrador:** con un PIN de seis cifras se crean los partidos, los hándicaps y los golpes que se dan.
+- **Crear y compartir:** cada Ryder tiene nombre y un código de cinco caracteres. Se entra con el enlace o escribiendo el código.
+- **Administrador:** con el PIN de seis cifras de esa Ryder se crean los partidos, los hándicaps y los golpes que se dan.
 
 ## Cómo está hecha
 
