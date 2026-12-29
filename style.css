@@ -26,7 +26,6 @@ svg { display: block; flex-shrink: 0; }
 .score { display: grid; grid-template-columns: 1fr 1fr; }
 .score > div { text-align: center; padding: 12px 0 16px; font-size: 20px; font-weight: 700; }
 .score b { display: block; font: 800 clamp(96px, 35vw, 160px)/.95 var(--big); }
-.now { background: var(--ink); color: #fff; text-align: center; padding: 10px 12px; font-size: 18px; font-weight: 700; }
 .list { display: flex; flex-direction: column; gap: 12px; padding: 14px 12px 0; }
 .match { display: block; width: 100%; padding: 0; text-align: left; border: 2px solid var(--ink); border-radius: 16px; overflow: hidden; background: var(--ink); }
 .match-head { display: flex; justify-content: space-between; align-items: center; min-height: 42px; padding: 0 14px; color: #fff; font-size: 20px; font-weight: 700; }
@@ -40,6 +39,11 @@ svg { display: block; flex-shrink: 0; }
 .duel > :last-child { justify-content: flex-end; text-align: right; }
 .duel > .red { background: var(--red); }
 .duel > .blue { background: var(--blue); }
+/* La flecha señala al que va ganando. */
+.duel > .mid { position: relative; }
+.mid.to-red::before, .mid.to-blue::before { content: ''; position: absolute; top: 50%; margin-top: -11px; border: 11px solid transparent; }
+.mid.to-red::before { right: 100%; border-right-width: 8px; border-right-color: #fff; border-left-width: 0; }
+.mid.to-blue::before { left: 100%; border-left-width: 8px; border-left-color: #fff; border-right-width: 0; }
 .empty { text-align: center; padding: 40px 24px; font-size: 20px; }
 .foot { margin-top: auto; padding: 22px 12px 0; display: flex; flex-direction: column; align-items: center; }
 .link { min-height: 48px; display: inline-flex; align-items: center; padding: 0 16px; background: none; font-size: 17px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }

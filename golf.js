@@ -54,15 +54,14 @@ export function nextHole(match) {
   return (last % 18) + 1;
 }
 
-// Puntos cerrados y puntos si todo acabara como va ahora.
+// Cómo va el resultado ahora mismo: cuenta los duelos acabados y los que están en juego.
 export function totals(matches) {
-  const t = { red: 0, blue: 0, nowRed: 0, nowBlue: 0, playing: 0 };
+  const t = { red: 0, blue: 0 };
   for (const m of matches) for (const d of m.duels) {
     const s = duelStatus(d);
     if (!s.played) continue;
     const r = s.up > 0 ? m.points : s.up === 0 ? m.points / 2 : 0;
-    t.nowRed += r; t.nowBlue += m.points - r;
-    if (s.over) { t.red += r; t.blue += m.points - r; } else t.playing++;
+    t.red += r; t.blue += m.points - r;
   }
   return t;
 }

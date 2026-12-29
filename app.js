@@ -69,18 +69,17 @@ function board() {
   const t = totals(state.matches);
   const list = state.matches.map(m => {
     const st = m.duels.map(duelStatus);
-    const where = st.every(s => s.over) ? 'Terminado' : st.some(s => s.played) ? 'Hoyo ' + nextHole(m) : 'Sin empezar';
+    const where = st.every(s => s.over) ? 'Finalizado' : st.some(s => s.played) ? 'Hoyo ' + nextHole(m) : 'Sin empezar';
     return `<button class="match" data-act="open" data-id="${esc(m.id)}">
       <span class="match-head"><span>${matchName(m)}</span><small>${where}</small></span>
       ${m.duels.map((d, i) => { const w = side(st[i].up); return `<span class="duel">
-        <span class="${w === 'red' ? 'red' : ''} ${long(d.red)}">${esc(d.red)}</span>
-        <span class="${w && 't-' + w}">${statusText(st[i])}</span>
-        <span class="${w === 'blue' ? 'blue' : ''} ${long(d.blue)}">${esc(d.blue)}</span></span>`; }).join('')}
+        <span class="red ${long(d.red)}">${esc(d.red)}</span>
+        <span class="mid ${w && `t-${w} to-${w}`}">${statusText(st[i])}</span>
+        <span class="blue ${long(d.blue)}">${esc(d.blue)}</span></span>`; }).join('')}
     </button>`;
   }).join('');
   return `${notice()}<h1 class="name">${esc(state.name)}</h1>
     <div class="score"><div class="red">Rojos<b>${fmtPoints(t.red)}</b></div><div class="blue">Azules<b>${fmtPoints(t.blue)}</b></div></div>
-    ${t.playing ? `<div class="now">Si acabara ahora: ${fmtPoints(t.nowRed)} a ${fmtPoints(t.nowBlue)}</div>` : ''}
     ${state.matches.length ? `<div class="list">${list}</div>` : '<p class="empty">Todavía no hay partidos. Los crea el administrador.</p>'}
     <div class="foot"><button class="link" data-act="admin">Administrador</button><a class="link" href="?inicio">Cambiar de Ryder</a></div>`;
 }
